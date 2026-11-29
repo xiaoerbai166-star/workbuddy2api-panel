@@ -187,6 +187,8 @@ func TestRouteAllAccountMethods(t *testing.T) {
 		"BuddyAgreement":             func(c *Client) { _ = c.BuddyAgreement(a) },
 		"BuddyFirst":                 func(c *Client) { _ = c.BuddyFirst(a) },
 		"BuddyInfo":                  func(c *Client) { _, _ = c.BuddyInfo(a) },
+		"BuddyOpen":                  func(c *Client) { _, _ = c.BuddyOpen(a) },
+		"BuddyQuota":                 func(c *Client) { _, _, _ = c.BuddyQuota(a) },
 		"CancelCapacityQueue":        func(c *Client) { _ = c.CancelCapacityQueue(ctx, a, "glm-5.2", ChatMeta{}) },
 		"CapacityQueueStatus":        func(c *Client) { _, _ = c.CapacityQueueStatus(ctx, a, "glm-5.2", ChatMeta{}) },
 		"ChatStream":                 func(c *Client) { closeRC(c.ChatStream(a, chat, "", ChatMeta{})) },
@@ -243,6 +245,8 @@ func TestRouteAllAccountMethods(t *testing.T) {
 		"UserResourceDetailedWithExpiry": func(c *Client) {
 			_, _, _, _, _, _ = c.UserResourceDetailedWithExpiry(a, time.Hour)
 		},
+		"VideoGenerate": func(c *Client) { _, _ = c.VideoGenerate(ctx, a, VideoRequest{Model: "minimax-video-h3", Prompt: "p"}) },
+		"VideoTask":     func(c *Client) { _, _ = c.VideoTask(ctx, a, "t1") },
 	}
 
 	// 带号参数的公开方法都要在表里（或者在 routeExempt 里说明为什么不发号的请求）。

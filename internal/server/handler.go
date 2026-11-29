@@ -147,6 +147,10 @@ type Handler struct {
 	wafIP wafIPGate
 	// turns 客户端没给会话 id 时的对话轮 ID 分配（session/turns.go）。进程内状态、重启清零。
 	turns *session.TurnIDs
+	// videoMu+videoTasks 视频任务记账去重：completed 任务多轮轮询只记一次 credit。
+	// 进程内状态、重启清零（重启前已记账的任务重启后再轮询会漏判重记，量级可控）。
+	videoMu    sync.Mutex
+	videoTasks map[string]bool
 }
 
 // NewHandler 构建 handler。
@@ -165,6 +169,8 @@ func NewHandler(cfg Config) *Handler {
 	}
 	h := &Handler{cfg: cfg, mux: http.NewServeMux(), turns: session.NewTurnIDs()}
 	h.mux.HandleFunc("POST /v1/chat/completions", h.withKeyAuth(sdktranslator.FormatOpenAI, false, h.chatCompletions))
+	h.mux.HandleFunc("POST /v1/videos/generations", h.withKeyAuth(sdktranslator.FormatOpenAI, false, h.videoGenerations))
+	h.mux.HandleFunc("POST /v1/videos/tasks", h.withKeyAuth(sdktranslator.FormatOpenAI, false, h.videoTask))
 	h.registerBridgeRoutes()
 	h.mux.HandleFunc("GET /v1/models", h.withKeyAuth(sdktranslator.FormatOpenAI, false, h.models))
 	h.mux.HandleFunc("GET /status", h.withAuth(h.status))
