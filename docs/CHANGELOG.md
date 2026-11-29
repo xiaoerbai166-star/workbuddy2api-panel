@@ -8,6 +8,18 @@
 
 条目按「新增 / 变更 / 弃用 / 移除 / 修复 / 安全」分组。面板的更新提醒读的就是这份文件，发版规则见[发版与版本号](releasing.md)。
 
+## [1.22.0] - 2026-11-30
+
+新增视频生成直通端点：用对话模型同池的账号提交和查询 WorkBuddy 的视频生成任务（minimax-video-h3、kling-video-v3 等）。
+
+升级注意：向下兼容，不用改配置。新端点独立于对话端点，原对话行为不变。
+
+### 新增
+
+- `POST /v1/videos/generations`：提交视频生成任务。请求体带 model（必填）、prompt（必填）、seconds、watermark（默认 true，显式传 false 才关）、image_url/last_image_url、reference_images/reference_videos/reference_audios、extra_parameters（resolution/aspect_ratio/enable_audio 等）。选号、在途占位、换号罚号口径与对话请求一致。成功回应带 task_id、uid、nickname、model、status=queued。
+- `POST /v1/videos/tasks`：查询任务状态。请求体带 task_id（必填）、uid（多号池时必填——任务绑定提交账号，提交回应里带 uid）、model（可选，记账用）。回应带 status、videos（成片直链数组）、usage（credit/tokens/duration）。任务完成的那次查询自动把积分与 token 用量记进用量统计；同一任务多轮轮询只记一次账（按 task_id 去重，进程重启后重置）。
+- 视频端点进请求日志（tracedPaths），与对话请求同口径。
+
 ## [1.21.1] - 2026-11-29
 
 修复快到期账号先被分组和账号优先级截断的问题：真正最早到期的积分优先消耗。
