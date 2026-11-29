@@ -88,6 +88,10 @@ func (p *Pool) pick(tried map[string]bool, reqModel, realm string) *auth.Auth {
 	// 放在优先级分层之前——「先烧快到期」高于用户手动优先级；hardActive 时跳过成本
 	// 分层（快到期积分不烧就废，收费也烧）。
 	cands, hardActive := p.expiringHardFilterLocked(cands, now)
+	if hardActive {
+		// 到期时间先于分组和号优先级，避免更晚到期的高优先级号截断最早批次。
+		cands = earliestExpiringLocked(cands)
+	}
 	// 分组优先级分层（见 groups.go）：先按分组分层（数字小的组先用，组里号都用不了才轮到
 	// 下一组），组内再按号的优先级分层。两层都在成本分层、权重之前。
 	cands = p.topGroupPriorityLocked(cands, reqModel, realm, now)
@@ -498,6 +502,26 @@ func (p *Pool) expiringHardFilterLocked(cands []*entry, now time.Time) ([]*entry
 		return expiring, true
 	}
 	return cands, false
+}
+
+// earliestExpiringLocked 只保留最早到期时刻的快到期账号；同刻账号再由分组和号优先级分层。
+func earliestExpiringLocked(cands []*entry) []*entry {
+	if len(cands) == 0 {
+		return cands
+	}
+	earliest := cands[0].creditsEarliestExpiry
+	for _, e := range cands[1:] {
+		if e.creditsEarliestExpiry.Before(earliest) {
+			earliest = e.creditsEarliestExpiry
+		}
+	}
+	out := cands[:0]
+	for _, e := range cands {
+		if e.creditsEarliestExpiry.Equal(earliest) {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // routingWeightOf 在普通账号权重上叠加快过期虚拟实例数量。prefer_expiring=false

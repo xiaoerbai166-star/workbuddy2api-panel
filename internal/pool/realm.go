@@ -101,6 +101,9 @@ func (p *Pool) CheapestWeightedUIDsForModelRealm(model, realm string, skip map[s
 	// 分层顺序（新会话分配）：快到期硬优先（最高，先烧快到期积分）→ 分组优先级 → 号优先级。
 	// hardActive 时跳过成本分层——快到期积分不烧就废，收费也烧。
 	cands, hardActive := p.expiringHardFilterLocked(cands, now)
+	if hardActive {
+		cands = earliestExpiringLocked(cands)
+	}
 	cands = p.topGroupPriorityLocked(cands, model, realm, now)
 	cands = p.topPriorityLocked(cands, model, realm, now)
 	if model != "" && len(cands) > 0 && !hardActive {

@@ -263,10 +263,16 @@ func TestCheapestWeightedUIDsForModelRealm(t *testing.T) {
 	if got := p.CheapestWeightedUIDsForModelRealm("glm-5.2", "", nil); !reflect.DeepEqual(got, []string{"cn1"}) {
 		t.Fatalf("同一窗口内不再探索，got %v", got)
 	}
-	// 快到期硬优先梯度：最早到期号 slots 最多（先烧最快到期的）。
-	p.SetCreditsDetailed("cn1", 100, 100, 100, time.Now().Add(time.Hour), 100)    // 1 小时后到期
-	p.SetCreditsDetailed("cn2", 100, 100,100, time.Now().Add(2*time.Hour), 100) // 2 小时后到期
-	if got := p.CheapestWeightedUIDsForModelRealm("glm-5.2", "cn", nil); !reflect.DeepEqual(got, []string{"cn1", "cn1", "cn2"}) {
-		t.Fatalf("快到期号应按到期时间梯度展开（早到期 slots 多），got %v", got)
+	// 到期时刻先于账号优先级：cn1 虽是最低层，但更早到期，cn2 不得截断。
+	p.SetPriority("cn1", 99)
+	p.SetPriority("cn2", 0)
+	p.SetCreditsDetailed("cn1", 100, 100, 100, time.Now().Add(time.Hour), 100)   // 1 小时后到期
+	p.SetCreditsDetailed("cn2", 100, 100, 100, time.Now().Add(2*time.Hour), 100) // 2 小时后到期
+	if got := p.CheapestWeightedUIDsForModelRealm("glm-5.2", "cn", nil); !reflect.DeepEqual(got, []string{"cn1"}) {
+		t.Fatalf("新会话应只分配最早到期时刻的账号，got %v", got)
+	}
+	// 粘性续用仍保留原候选，不被快到期规则强制换号。
+	if got := p.WeightedAvailableUIDsForModelRealm("glm-5.2", "cn", nil); !reflect.DeepEqual(got, []string{"cn2", "cn2", "cn2"}) {
+		t.Fatalf("粘性续用候选应保持原优先级规则，got %v", got)
 	}
 }

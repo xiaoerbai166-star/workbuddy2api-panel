@@ -1772,11 +1772,31 @@ func TestPickHardPrefersExpiring(t *testing.T) {
 	p.Add(&auth.Auth{UID: "later"})
 	p.Add(&auth.Auth{UID: "soon"})
 	p.Add(&auth.Auth{UID: "none"})
+	p.Add(&auth.Auth{UID: "tie-high"})
+	p.Add(&auth.Auth{UID: "tie-low"})
+	p.Add(&auth.Auth{UID: "tie-other-group"})
 
 	now := time.Now()
+	soonAt := now.Add(2 * time.Hour)
 	p.SetCreditsDetailed("later", 100, 100, 100, now.Add(48*time.Hour), 100)
-	p.SetCreditsDetailed("soon", 100, 100, 100, now.Add(2*time.Hour), 100)
+	p.SetCreditsDetailed("soon", 100, 100, 100, soonAt, 100)
+	p.SetCreditsDetailed("tie-high", 100, 100, 100, soonAt, 100)
+	p.SetCreditsDetailed("tie-low", 100, 100, 100, soonAt, 100)
+	p.SetCreditsDetailed("tie-other-group", 100, 100, 100, soonAt, 100)
 	p.SetCreditsDetailed("none", 100, 100, 0, time.Time{}, 0)
+	// 晚到期的高优先级号不得截断最早到期批次；同刻内仍按分组、号优先级分层。
+	p.SetPriority("soon", 99)
+	p.SetPriority("later", 0)
+	p.SetPriority("tie-high", 1)
+	p.SetPriority("tie-low", 0)
+	p.SetPriority("tie-other-group", 0)
+	g, err := p.CreateGroup("同刻低优先组", "", 9)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := p.SetAccountGroups("tie-high", []string{g.ID}); !ok || err != nil {
+		t.Fatalf("设置同刻账号分组: ok=%v err=%v", ok, err)
+	}
 
 	// 硬优先：存在有效快过期批次时，普通账号（none）不得被选中，全部流量落在快过期账号上。
 	rng := rand.New(rand.NewPCG(1, 2))
@@ -1789,11 +1809,31 @@ func TestPickHardPrefersExpiring(t *testing.T) {
 		}
 		counts[got.UID]++
 	}
-	if counts["none"] != 0 {
-		t.Fatalf("hard prefer should never pick non-expiring account: %v", counts)
+	// 先由分组优先级 9 截住同刻其他账号，tie-high 内部再由号优先级 1 生效。
+	if counts["none"] != 0 || counts["later"] != 0 || counts["soon"] != 0 || counts["tie-low"] != 0 || counts["tie-other-group"] != 0 {
+		t.Fatalf("应只在最早到期时刻内按分组、号优先级选号: %v", counts)
 	}
-	if counts["soon"] == 0 || counts["later"] == 0 {
-		t.Fatalf("expiring accounts should share all traffic: %v", counts)
+	if counts["tie-high"] != 2000 {
+		t.Fatalf("同刻的号优先级应仍然生效: %v", counts)
+	}
+	// 同刻高优先分组不可用时，未分组的三个号按号优先级 0 分流。
+	p.Cooldown("tie-high", CoolSoft, time.Hour, "test")
+	for i := 0; i < 20; i++ {
+		got := p.Pick()
+		if got == nil || (got.UID != "soon" && got.UID != "tie-low" && got.UID != "tie-other-group") {
+			t.Fatalf("同刻未分组账号的号优先级应仍然生效: %v", got)
+		}
+	}
+	// 同刻号优先级 0 的账号都不可用后，才轮到同刻优先级 99 的账号。
+	p.Cooldown("soon", CoolSoft, time.Hour, "test")
+	p.Cooldown("tie-low", CoolSoft, time.Hour, "test")
+	if got := p.Pick(); got == nil || got.UID != "tie-other-group" {
+		t.Fatalf("同刻优先级 0 不可用时应回落同刻优先级 99: %v", got)
+	}
+	// 最早到期时刻全部不可用时，才回落到下一到期时刻。
+	p.Cooldown("tie-other-group", CoolSoft, time.Hour, "test")
+	if got := p.Pick(); got == nil || got.UID != "later" {
+		t.Fatalf("最早到期时刻全部不可用后才轮到下一时刻: %v", got)
 	}
 }
 
