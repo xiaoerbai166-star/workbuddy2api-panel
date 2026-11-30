@@ -8,6 +8,18 @@
 
 条目按「新增 / 变更 / 弃用 / 移除 / 修复 / 安全」分组。面板的更新提醒读的就是这份文件，发版规则见[发版与版本号](releasing.md)。
 
+## [1.23.0] - 2026-11-30
+
+新增 OpenAI Sora 风格的视频兼容端点：只认 OpenAI 视频契约的客户端（如 ClipForge 的 OpenAI Provider）把 Base URL 指到本网关即可直接生视频，客户端零改动。
+
+升级注意：向下兼容，不用改配置。客户端把视频 Base URL 填成 `http://<网关>/v1/video/generations`（以 /video/generations 结尾即选中该契约）、API Key 用网关密钥、模型名填 minimax-video-h3 或 kling-video-v3。
+
+### 新增
+
+- `POST /v1/video/generations`：Sora 兼容提交。请求体 {model, prompt, seconds（字符串）, size（"720x1280" 折算成 aspect_ratio）, input_reference（首帧图 URL）}，回应 {id, model, status}。提交与记账复用 /v1/videos/generations 同一套（选号、在途、换号、罚号、task_id 去重记账）。
+- `GET /v1/videos/{id}`：Sora 兼容轮询，不带 uid。回应 {id, status, model, seconds?}；状态沿用上游枚举（queued/in_progress/completed/failed）。任务的提交账号在网关进程内按 task_id 记住（重启清零：单号池不受影响，多号池重启后旧任务查不到，客户端需重新提交）。
+- `GET /v1/videos/{id}/content`：成片下载。网关把 COS 签名直链拉回后原样流回（Content-Type video/mp4），不回 302——客户端的下载通常不吃重定向。
+
 ## [1.22.0] - 2026-11-30
 
 新增视频生成直通端点：用对话模型同池的账号提交和查询 WorkBuddy 的视频生成任务（minimax-video-h3、kling-video-v3 等）。
