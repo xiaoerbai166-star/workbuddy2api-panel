@@ -36,6 +36,7 @@ var tracedPaths = map[string]bool{
 	"/v1/search/messages":    true,
 	"/v1/videos/generations": true,
 	"/v1/videos/tasks":       true,
+	"/v1/video/generations":  true,
 }
 
 func (h *Handler) registerBridgeRoutes() {

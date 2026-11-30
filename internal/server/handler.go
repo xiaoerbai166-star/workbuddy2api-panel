@@ -151,6 +151,10 @@ type Handler struct {
 	// 进程内状态、重启清零（重启前已记账的任务重启后再轮询会漏判重记，量级可控）。
 	videoMu    sync.Mutex
 	videoTasks map[string]bool
+	// videoOwners Sora 兼容入口（/v1/video/generations）的任务归属：Sora 契约的轮询/下载
+	// 请求不携带 uid，提交时记下 task_id → 提交账号+模型，反查用。进程内状态、重启清零
+	// （单号池无碍；多号池重启后旧任务查不到，客户端重新提交即可）。
+	videoOwners map[string]videoOwner
 }
 
 // NewHandler 构建 handler。
@@ -171,6 +175,10 @@ func NewHandler(cfg Config) *Handler {
 	h.mux.HandleFunc("POST /v1/chat/completions", h.withKeyAuth(sdktranslator.FormatOpenAI, false, h.chatCompletions))
 	h.mux.HandleFunc("POST /v1/videos/generations", h.withKeyAuth(sdktranslator.FormatOpenAI, false, h.videoGenerations))
 	h.mux.HandleFunc("POST /v1/videos/tasks", h.withKeyAuth(sdktranslator.FormatOpenAI, false, h.videoTask))
+	// Sora 兼容视频入口（OpenAI 视频契约形状，给 ClipForge 等客户端直连）。
+	h.mux.HandleFunc("POST /v1/video/generations", h.withKeyAuth(sdktranslator.FormatOpenAI, false, h.videoSoraGenerations))
+	h.mux.HandleFunc("GET /v1/videos/{id}", h.withKeyAuth(sdktranslator.FormatOpenAI, false, h.videoSoraTask))
+	h.mux.HandleFunc("GET /v1/videos/{id}/content", h.withKeyAuth(sdktranslator.FormatOpenAI, false, h.videoSoraContent))
 	h.registerBridgeRoutes()
 	h.mux.HandleFunc("GET /v1/models", h.withKeyAuth(sdktranslator.FormatOpenAI, false, h.models))
 	h.mux.HandleFunc("GET /status", h.withAuth(h.status))
